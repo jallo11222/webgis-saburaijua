@@ -1,0 +1,8 @@
+html, body {
+ height: 100%;
+ margin: 0;
+}
+/* Leaflet tidak menentukan tinggi peta. Tanpa tinggi, peta tampak kosong. */
+#map {
+ height: 100%;
+}

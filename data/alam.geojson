@@ -1,0 +1,19 @@
+{
+"type": "FeatureCollection",
+"name": "alam",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"xy_coordinate_resolution": 1e-06,
+"features": [
+{"type":"Feature","properties":{"nama":"Tapak Kaki Madja"},"geometry":{"type":"Point","coordinates":[121.557289,-10.618785]}},
+{"type":"Feature","properties":{"nama":"Gua Nahoro"},"geometry":{"type":"Point","coordinates":[121.7794,-10.530665]}},
+{"type":"Feature","properties":{"nama":"Bukit Wadungapi"},"geometry":{"type":"Point","coordinates":[121.802819,-10.525364]}},
+{"type":"Feature","properties":{"nama":"Bukit Seribu Belahan"},"geometry":{"type":"Point","coordinates":[121.888877,-10.487276]}},
+{"type":"Feature","properties":{"nama":"Bukit Raewade"},"geometry":{"type":"Point","coordinates":[121.938186,-10.506474]}},
+{"type":"Feature","properties":{"nama":"Bukit Titinalede"},"geometry":{"type":"Point","coordinates":[121.822326,-10.56865]}},
+{"type":"Feature","properties":{"nama":"Bukit Salju"},"geometry":{"type":"Point","coordinates":[121.767356,-10.60679]}},
+{"type":"Feature","properties":{"nama":"Kelabba Madja"},"geometry":{"type":"Point","coordinates":[121.805257,-10.605097]}},
+{"type":"Feature","properties":{"nama":"Goa Lie Mabala"},"geometry":{"type":"Point","coordinates":[121.928306,-10.425782]}},
+{"type":"Feature","properties":{"nama":"Goa Alam Liemadira"},"geometry":{"type":"Point","coordinates":[121.740708,-10.547688]}},
+{"type":"Feature","properties":{"nama":"Kolam Aimadabubu"},"geometry":{"type":"Point","coordinates":[121.884164,-10.44535]}}
+]
+}
