@@ -346,20 +346,42 @@ function isiPopupWisata(a, labelKategori) {
   );
 }
 
+function tutupSemuaTooltipWilayah(kecualiLayer = null) {
+  [kelurahanLayer, desaLayer].forEach((lg) => {
+    if (!lg) return;
+    lg.eachLayer((lyr) => {
+      if (lyr !== kecualiLayer && typeof lyr.closeTooltip === "function") {
+        lyr.closeTooltip();
+      }
+    });
+  });
+}
+
 function saatMouseMasuk(e) {
+  tutupSemuaTooltipWilayah(e.target);
   e.target.setStyle({ weight: 3, color: "#1F3A5F" });
   e.target.bringToFront();
+  if (typeof e.target.openTooltip === "function") {
+    e.target.openTooltip(e.latlng);
+  }
   majukanLayerWisata();
   kecamatanLayer.bringToFront(); // batas kecamatan tetap di atas
 }
 
 function saatMouseKeluar(e) {
+  if (e.target && typeof e.target.closeTooltip === "function") {
+    e.target.closeTooltip();
+  }
   if (desaLayer && desaLayer.hasLayer(e.target)) {
     desaLayer.resetStyle(e.target);
   } else if (kelurahanLayer && kelurahanLayer.hasLayer(e.target)) {
     kelurahanLayer.resetStyle(e.target);
   }
 }
+
+map.on("mouseout", () => {
+  tutupSemuaTooltipWilayah(null);
+});
 
 function padaSetiapKelurahan(feature, layer) {
   const a = feature.properties;
