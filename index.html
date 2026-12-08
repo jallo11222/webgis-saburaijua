@@ -12,11 +12,33 @@
 </head>
 <body>
   <header id="panel">
-    <h1>Peta Luas Wilayah &amp; Sebaran Wisata Kabupaten Sabu Raijua</h1>
-    <label for="pilih-kecamatan">Kecamatan:</label>
-    <select id="pilih-kecamatan">
-      <option value="">Semua kecamatan</option>
-    </select>
+    <div class="header-atas">
+      <div class="header-judul">
+        <span class="badge-gis">Web GIS &bull; Sabu Raijua</span>
+        <h1>Peta Luas Wilayah &amp; Sebaran Wisata Kabupaten Sabu Raijua</h1>
+      </div>
+      <div class="header-kontrol">
+        <div class="header-cari">
+          <label for="cari-tempat">Cari tempat:</label>
+          <div class="kotak-cari">
+            <input
+              type="search"
+              id="cari-tempat"
+              placeholder="Ketik nama desa, kelurahan, atau wisata..."
+              autocomplete="off"
+            >
+            <button type="button" id="reset-cari" title="Bersihkan pencarian" hidden>&times;</button>
+            <ul id="hasil-cari" class="hasil-cari" hidden></ul>
+          </div>
+        </div>
+        <div class="header-filter">
+          <label for="pilih-kecamatan">Kecamatan:</label>
+          <select id="pilih-kecamatan">
+            <option value="">Semua kecamatan</option>
+          </select>
+        </div>
+      </div>
+    </div>
     <p id="ringkasan">Memuat data...</p>
   </header>
   <p id="pesan" hidden></p>
