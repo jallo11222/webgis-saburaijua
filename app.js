@@ -959,13 +959,24 @@ function aturLabelWisataAntiTumpangTindih() {
     const zoomSekarang = map.getZoom();
 
     layerWisata.forEach((group) => {
-      if (!map.hasLayer(group)) return;
+      const groupAktif = map.hasLayer(group);
 
       group.eachLayer((layer) => {
         const tooltip = layer.getTooltip && layer.getTooltip();
         if (!tooltip || !layer.getLatLng) return;
 
         const el = tooltip.getElement && tooltip.getElement();
+
+        if (!groupAktif) {
+          if (typeof layer.closeTooltip === "function") {
+            layer.closeTooltip();
+          }
+          if (el) {
+            el.style.display = "none";
+          }
+          return;
+        }
+
         if (!map.hasLayer(tooltip)) {
           layer.openTooltip();
         }
@@ -989,15 +1000,16 @@ function aturLabelWisataAntiTumpangTindih() {
           }
         }
 
+        const elTerbaru = tooltip.getElement && tooltip.getElement();
         if (dipilih && kotakDipilih) {
           terapkanPosisiTooltip(tooltip, dipilih);
-          if (el) {
-            el.style.display = "";
-            el.style.opacity = "1";
+          if (elTerbaru) {
+            elTerbaru.style.display = "";
+            elTerbaru.style.opacity = "1";
           }
           kotakTerpakai.push(kotakDipilih);
-        } else if (el) {
-          el.style.display = "none";
+        } else if (elTerbaru) {
+          elTerbaru.style.display = "none";
         }
       });
     });
