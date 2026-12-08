@@ -47,6 +47,7 @@ let wisataAlamLayer = null;
 let wisataSejarahLayer = null;
 let wisataBudayaLayer = null;
 let wisataReligiLayer = null;
+let fiturWilayahAktif = null;
 
 // ---------- Memuat dan memeriksa data ----------
 async function ambilGeoJSON(url) {
@@ -223,6 +224,23 @@ function ambilKecamatanWilayah(atribut, kolomKecAsal) {
   return atribut._kecamatanEfektif ?? null;
 }
 
+function ambilNamaWilayah(atribut, kolomNamaWilayah, labelWilayah) {
+  if (!atribut) return labelWilayah;
+  const kandidat = [
+    atribut[kolomNamaWilayah],
+    atribut.nama_desa,
+    atribut.nama_kelurahan,
+    atribut.nama,
+    atribut.name,
+  ];
+  for (const val of kandidat) {
+    if (val !== null && val !== undefined && String(val).trim() !== "") {
+      return String(val).trim();
+    }
+  }
+  return labelWilayah;
+}
+
 function ambilNamaWisata(atribut, fallbackLabel) {
   if (!atribut) return fallbackLabel;
   const kandidat = [
@@ -330,8 +348,9 @@ function isiPopup(a, kolomNamaWilayah, kolomKecAsal, labelWilayah) {
   const luas = ambilLuas(a);
   const teksLuas = Number.isNaN(luas) ? "tidak tersedia" : `${fmt.format(luas)} ha`;
   const kecTampil = ambilKecamatanWilayah(a, kolomKecAsal) || "-";
+  const namaWilayah = ambilNamaWilayah(a, kolomNamaWilayah, labelWilayah);
   return (
-    `<strong>${esc(labelWilayah)} ${esc(a[kolomNamaWilayah])}</strong><br>` +
+    `<strong>${esc(labelWilayah)} ${esc(namaWilayah)}</strong><br>` +
     `Kecamatan ${esc(kecTampil)}<br>` +
     `Luas: ${teksLuas}<br>` +
     `Kelas: ${esc(kelasLuas(luas).nama)}`
@@ -346,46 +365,59 @@ function isiPopupWisata(a, labelKategori) {
   );
 }
 
-function tutupSemuaTooltipWilayah(kecualiLayer = null) {
-  [kelurahanLayer, desaLayer].forEach((lg) => {
-    if (!lg) return;
-    lg.eachLayer((lyr) => {
-      if (lyr !== kecualiLayer && typeof lyr.closeTooltip === "function") {
-        lyr.closeTooltip();
-      }
-    });
-  });
+function kembalikanGayaWilayah(layer) {
+  if (!layer) return;
+  if (typeof layer.closeTooltip === "function") {
+    layer.closeTooltip();
+  }
+  if (desaLayer && desaLayer.hasLayer(layer)) {
+    desaLayer.resetStyle(layer);
+  } else if (kelurahanLayer && kelurahanLayer.hasLayer(layer)) {
+    kelurahanLayer.resetStyle(layer);
+  }
 }
 
 function saatMouseMasuk(e) {
-  tutupSemuaTooltipWilayah(e.target);
-  e.target.setStyle({ weight: 3, color: "#1F3A5F" });
-  e.target.bringToFront();
-  if (typeof e.target.openTooltip === "function") {
-    e.target.openTooltip(e.latlng);
+  const target = e.target;
+  if (fiturWilayahAktif && fiturWilayahAktif !== target) {
+    kembalikanGayaWilayah(fiturWilayahAktif);
+  }
+  fiturWilayahAktif = target;
+
+  if (typeof target.setStyle === "function") {
+    target.setStyle({ weight: 3, color: "#1F3A5F" });
+  }
+  if (typeof target.bringToFront === "function") {
+    target.bringToFront();
+  }
+  if (typeof target.openTooltip === "function") {
+    target.openTooltip(e.latlng);
   }
   majukanLayerWisata();
-  kecamatanLayer.bringToFront(); // batas kecamatan tetap di atas
+  if (kecamatanLayer && map.hasLayer(kecamatanLayer)) {
+    kecamatanLayer.bringToFront();
+  }
 }
 
 function saatMouseKeluar(e) {
-  if (e.target && typeof e.target.closeTooltip === "function") {
-    e.target.closeTooltip();
-  }
-  if (desaLayer && desaLayer.hasLayer(e.target)) {
-    desaLayer.resetStyle(e.target);
-  } else if (kelurahanLayer && kelurahanLayer.hasLayer(e.target)) {
-    kelurahanLayer.resetStyle(e.target);
+  const target = e.target;
+  kembalikanGayaWilayah(target);
+  if (fiturWilayahAktif === target) {
+    fiturWilayahAktif = null;
   }
 }
 
 map.on("mouseout", () => {
-  tutupSemuaTooltipWilayah(null);
+  if (fiturWilayahAktif) {
+    kembalikanGayaWilayah(fiturWilayahAktif);
+    fiturWilayahAktif = null;
+  }
 });
 
 function padaSetiapKelurahan(feature, layer) {
-  const a = feature.properties;
-  layer.bindTooltip(esc(a[KONFIG.kolomKelurahan]), { sticky: true });
+  const a = feature.properties || {};
+  const label = ambilNamaWilayah(a, KONFIG.kolomKelurahan, "Kelurahan");
+  layer.bindTooltip(esc(label), { sticky: true });
   layer.bindPopup(
     isiPopup(a, KONFIG.kolomKelurahan, KONFIG.kolomKecamatanKelurahan, "Kelurahan")
   );
@@ -393,8 +425,9 @@ function padaSetiapKelurahan(feature, layer) {
 }
 
 function padaSetiapDesa(feature, layer) {
-  const a = feature.properties;
-  layer.bindTooltip(esc(a[KONFIG.kolomDesa]), { sticky: true });
+  const a = feature.properties || {};
+  const label = ambilNamaWilayah(a, KONFIG.kolomDesa, "Desa");
+  layer.bindTooltip(esc(label), { sticky: true });
   layer.bindPopup(
     isiPopup(a, KONFIG.kolomDesa, KONFIG.kolomKecamatanDesa, "Desa")
   );
