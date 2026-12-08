@@ -625,6 +625,272 @@ function isiPilihanKecamatan() {
   pilih.addEventListener("change", () => pilihKecamatan(pilih.value));
 }
 
+// ---------- Pencarian / browsing tempat langsung di header ----------
+let indeksTempat = [];
+
+function kumpulkanIndeksTempat() {
+  indeksTempat = [];
+
+  const tambahDariLayerWilayah = (layerGroup, jenisLabel, kolomNama, kolomKec) => {
+    if (!layerGroup) return;
+    layerGroup.eachLayer((layer) => {
+      const prop = layer.feature?.properties || {};
+      const nama = ambilNamaWilayah(prop, kolomNama, "");
+      if (!nama) return;
+      const kec = ambilKecamatanWilayah(prop, kolomKec) || "Kabupaten Sabu Raijua";
+      indeksTempat.push({
+        nama,
+        jenis: jenisLabel,
+        kecamatan: kec,
+        layer,
+        tipe: "poligon",
+      });
+    });
+  };
+
+  const tambahDariLayerWisata = (layerGroup, kategoriLabel) => {
+    if (!layerGroup) return;
+    layerGroup.eachLayer((layer) => {
+      const prop = layer.feature?.properties || {};
+      const nama = ambilNamaWisata(prop, "");
+      if (!nama) return;
+      const kec = prop._kecamatanEfektif || "Kabupaten Sabu Raijua";
+      indeksTempat.push({
+        nama,
+        jenis: kategoriLabel,
+        kecamatan: kec,
+        layer,
+        tipe: "titik",
+      });
+    });
+  };
+
+  if (kecamatanLayer) {
+    kecamatanLayer.eachLayer((layer) => {
+      const prop = layer.feature?.properties || {};
+      const nama = String(prop[KONFIG.kolomKecamatan] ?? "").trim();
+      if (!nama) return;
+      indeksTempat.push({
+        nama,
+        jenis: "Kecamatan",
+        kecamatan: "Kabupaten Sabu Raijua",
+        layer,
+        tipe: "kecamatan",
+      });
+    });
+  }
+
+  tambahDariLayerWilayah(kelurahanLayer, "Kelurahan", KONFIG.kolomKelurahan, KONFIG.kolomKecamatanKelurahan);
+  tambahDariLayerWilayah(desaLayer, "Desa", KONFIG.kolomDesa, KONFIG.kolomKecamatanDesa);
+  tambahDariLayerWisata(wisataPantaiLayer, "Wisata Pantai");
+  tambahDariLayerWisata(wisataAlamLayer, "Wisata Alam");
+  tambahDariLayerWisata(wisataSejarahLayer, "Wisata Sejarah");
+  tambahDariLayerWisata(wisataBudayaLayer, "Wisata Budaya");
+  tambahDariLayerWisata(wisataReligiLayer, "Wisata Religi");
+}
+
+function fokusKeTempat(item) {
+  if (!item || !item.layer) return;
+
+  if (item.tipe === "kecamatan") {
+    const pilih = document.getElementById("pilih-kecamatan");
+    if (pilih) {
+      const cocokOpsi = Array.from(pilih.options).find(
+        (opt) => normalisasiNama(opt.value) === normalisasiNama(item.nama)
+      );
+      if (cocokOpsi) {
+        pilih.value = cocokOpsi.value;
+        pilihKecamatan(cocokOpsi.value);
+        return;
+      }
+    }
+    if (item.layer.getBounds && item.layer.getBounds().isValid()) {
+      map.fitBounds(item.layer.getBounds(), { padding: [24, 24] });
+    }
+    return;
+  }
+
+  if (!map.hasLayer(item.layer)) {
+    const parentGroup = [
+      kelurahanLayer,
+      desaLayer,
+      wisataPantaiLayer,
+      wisataAlamLayer,
+      wisataSejarahLayer,
+      wisataBudayaLayer,
+      wisataReligiLayer,
+    ].find((lg) => lg && lg.hasLayer(item.layer));
+    if (parentGroup && !map.hasLayer(parentGroup)) {
+      parentGroup.addTo(map);
+    }
+  }
+
+  if (item.tipe === "poligon") {
+    if (fiturWilayahAktif && fiturWilayahAktif !== item.layer) {
+      kembalikanGayaWilayah(fiturWilayahAktif);
+    }
+    fiturWilayahAktif = item.layer;
+    if (typeof item.layer.setStyle === "function") {
+      item.layer.setStyle({ weight: 3, color: "#1F3A5F" });
+    }
+    if (typeof item.layer.bringToFront === "function") {
+      item.layer.bringToFront();
+    }
+    majukanLayerWisata();
+    if (kecamatanLayer && map.hasLayer(kecamatanLayer)) {
+      kecamatanLayer.bringToFront();
+    }
+    if (item.layer.getBounds && item.layer.getBounds().isValid()) {
+      map.fitBounds(item.layer.getBounds(), { padding: [30, 30], maxZoom: 14 });
+    }
+    if (typeof item.layer.openPopup === "function") {
+      item.layer.openPopup(item.layer.getBounds().getCenter());
+    }
+  } else if (item.tipe === "titik" && typeof item.layer.getLatLng === "function") {
+    const latlng = item.layer.getLatLng();
+    if (typeof item.layer.bringToFront === "function") {
+      item.layer.bringToFront();
+    }
+    map.setView(latlng, Math.max(map.getZoom(), 14), { animate: true });
+    if (typeof item.layer.openPopup === "function") {
+      item.layer.openPopup();
+    }
+  }
+}
+
+function siapkanPencarianTempat() {
+  kumpulkanIndeksTempat();
+
+  const input = document.getElementById("cari-tempat");
+  const tombolReset = document.getElementById("reset-cari");
+  const daftarHasil = document.getElementById("hasil-cari");
+  if (!input || !daftarHasil) return;
+
+  let kandidatAktif = [];
+  let indeksSorot = -1;
+
+  const sembunyikanDaftar = () => {
+    daftarHasil.hidden = true;
+    daftarHasil.innerHTML = "";
+    kandidatAktif = [];
+    indeksSorot = -1;
+  };
+
+  const renderHasil = (kataKunci) => {
+    const q = normalisasiNama(kataKunci);
+    if (tombolReset) {
+      tombolReset.hidden = kataKunci.trim() === "";
+    }
+
+    if (!q) {
+      sembunyikanDaftar();
+      return;
+    }
+
+    const kecFilter = kecamatanAktif;
+    const cocok = indeksTempat.filter((item) => {
+      const cocokNama =
+        normalisasiNama(item.nama).includes(q) ||
+        normalisasiNama(item.jenis).includes(q) ||
+        normalisasiNama(item.kecamatan).includes(q);
+      if (!cocokNama) return false;
+      if (kecFilter && item.tipe !== "kecamatan") {
+        return normalisasiNama(item.kecamatan) === normalisasiNama(kecFilter);
+      }
+      return true;
+    });
+
+    kandidatAktif = cocok.slice(0, 10);
+    indeksSorot = kandidatAktif.length > 0 ? 0 : -1;
+    daftarHasil.innerHTML = "";
+
+    if (kandidatAktif.length === 0) {
+      const li = document.createElement("li");
+      li.className = "item-cari-kosong";
+      li.textContent = `Tidak ditemukan tempat dengan kata "${kataKunci.trim()}".`;
+      daftarHasil.appendChild(li);
+      daftarHasil.hidden = false;
+      return;
+    }
+
+    kandidatAktif.forEach((item, idx) => {
+      const li = document.createElement("li");
+      li.className = `item-cari${idx === 0 ? " aktif" : ""}`;
+      li.innerHTML =
+        `<span class="item-cari-nama">${esc(item.nama)}</span>` +
+        `<span class="item-cari-meta">${esc(item.jenis)} &bull; ${esc(item.kecamatan)}</span>`;
+      li.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        input.value = item.nama;
+        if (tombolReset) tombolReset.hidden = false;
+        sembunyikanDaftar();
+        fokusKeTempat(item);
+      });
+      daftarHasil.appendChild(li);
+    });
+
+    daftarHasil.hidden = false;
+  };
+
+  input.addEventListener("input", () => renderHasil(input.value));
+  input.addEventListener("focus", () => {
+    if (input.value.trim()) renderHasil(input.value);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (daftarHasil.hidden || kandidatAktif.length === 0) {
+      if (e.key === "Enter" && input.value.trim()) {
+        renderHasil(input.value);
+      }
+      return;
+    }
+
+    const items = daftarHasil.querySelectorAll(".item-cari");
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      indeksSorot = (indeksSorot + 1) % items.length;
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      indeksSorot = (indeksSorot - 1 + items.length) % items.length;
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const terpilih = kandidatAktif[indeksSorot] || kandidatAktif[0];
+      if (terpilih) {
+        input.value = terpilih.nama;
+        sembunyikanDaftar();
+        fokusKeTempat(terpilih);
+      }
+      return;
+    } else if (e.key === "Escape") {
+      sembunyikanDaftar();
+      return;
+    }
+
+    items.forEach((el, i) => {
+      el.classList.toggle("aktif", i === indeksSorot);
+    });
+  });
+
+  if (tombolReset) {
+    tombolReset.addEventListener("click", () => {
+      input.value = "";
+      tombolReset.hidden = true;
+      sembunyikanDaftar();
+      if (fiturWilayahAktif) {
+        kembalikanGayaWilayah(fiturWilayahAktif);
+        fiturWilayahAktif = null;
+      }
+      input.focus();
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".kotak-cari")) {
+      sembunyikanDaftar();
+    }
+  });
+}
+
 async function mulai() {
   try {
     const [
@@ -736,6 +1002,7 @@ async function mulai() {
     buatKontrolLayer();
     isiPilihanKecamatan();
     perbaruiRingkasan();
+    siapkanPencarianTempat();
 
     console.log(
       `Kelurahan: ${dataKelBersih.features.length}, ` +
