@@ -40,6 +40,36 @@
       </div>
     </div>
     <p id="ringkasan">Memuat data...</p>
+    <p id="info-eksternal" aria-live="polite">
+      <strong>Layanan Eksternal:</strong>
+      <span id="status-eksternal">Belum ada lokasi aktif atau kueri geocoding.</span>
+    </p>
+    <div id="panel-p14" class="panel-p14">
+      <div class="p14-aksi">
+        <span id="info-distribusi">Distribusi data: memuat...</span>
+        <div class="p14-tombol-unduh">
+          <button type="button" id="unduh-csv">Unduh Rekap CSV</button>
+          <button type="button" id="unduh-geojson">Unduh GeoJSON</button>
+        </div>
+      </div>
+      <div class="p14-rute">
+        <label for="lokasi-asal">Lokasi 1 (Asal):</label>
+        <select id="lokasi-asal">
+          <option value="">-- Pilih Lokasi 1 --</option>
+        </select>
+        <button type="button" id="set-lokasi1-gps" title="Gunakan koordinat Lokasi Saya sebagai Lokasi 1">GPS &rarr; L1</button>
+        <button type="button" id="toggle-klik-peta" title="Klik di peta untuk menentukan Lokasi 1">Klik Peta: Off</button>
+
+        <label for="lokasi-tujuan">Lokasi 2 (Tujuan):</label>
+        <select id="lokasi-tujuan">
+          <option value="">-- Pilih Lokasi 2 --</option>
+        </select>
+
+        <button type="button" id="tampilkan-rute">Hubungkan L1 &rarr; L2</button>
+        <button type="button" id="bersihkan-rute">Hapus Garis</button>
+        <span id="info-relasi-lokasi">Pilih Lokasi 1 dan Lokasi 2 untuk melihat jarak &amp; jalur.</span>
+      </div>
+    </div>
   </header>
   <p id="pesan" hidden></p>
   <div id="map"></div>
