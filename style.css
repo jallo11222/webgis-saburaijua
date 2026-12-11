@@ -290,3 +290,194 @@ body {
     justify-content: space-between;
   }
 }
+#info-eksternal {
+  margin: 8px 0 0;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #DBEAFE;
+  background-color: rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #38BDF8;
+  border-radius: 4px;
+}
+
+.kontrol-pertemuan13 {
+  background: rgba(255, 255, 255, 0.97);
+  color: #0F294A;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  box-shadow: 0 4px 14px rgba(11, 31, 58, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 265px;
+  max-width: calc(100vw - 32px);
+  font-size: 12px;
+}
+
+.kontrol-pertemuan13 .judul-p13 {
+  font-weight: 700;
+  font-size: 12px;
+  color: #0B1F3A;
+}
+
+.baris-aksi-geo {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-geo,
+.btn-geo-sekunder,
+.form-geocode button {
+  cursor: pointer;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 9px;
+  transition: background-color 0.15s ease;
+}
+
+.btn-geo {
+  flex: 1;
+  border: 1px solid #1B4378;
+  background-color: #13315C;
+  color: #FFFFFF;
+}
+
+.btn-geo:hover {
+  background-color: #1B4378;
+}
+
+.btn-geo-sekunder {
+  border: 1px solid #CBD5E1;
+  background-color: #F8FAFC;
+  color: #334155;
+}
+
+.btn-geo-sekunder:hover {
+  background-color: #E2E8F0;
+}
+
+.form-geocode {
+  display: flex;
+  gap: 5px;
+}
+
+.form-geocode input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #0F294A;
+  background-color: #FFFFFF;
+}
+
+.form-geocode input:focus {
+  outline: none;
+  border-color: #2B6CB0;
+}
+
+.form-geocode button {
+  border: 1px solid #2B6CB0;
+  background-color: #EFF6FF;
+  color: #0F294A;
+}
+
+.form-geocode button:hover {
+  background-color: #DBEAFE;
+}
+
+.hasil-geocode {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  border-top: 1px solid #E2E8F0;
+}
+
+.hasil-geocode li {
+  padding: 6px 4px;
+  border-bottom: 1px solid #F1F5F9;
+  cursor: pointer;
+  line-height: 1.35;
+}
+
+.hasil-geocode li:last-child {
+  border-bottom: none;
+}
+
+.hasil-geocode li:hover {
+  background-color: #EFF6FF;
+}
+.panel-p14 {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background-color: rgba(7, 19, 38, 0.42);
+  border: 1px solid rgba(191, 219, 254, 0.22);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.p14-aksi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#info-distribusi {
+  color: #E2E8F0;
+}
+
+.p14-tombol-unduh,
+.p14-rute {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.panel-p14 select {
+  max-width: 210px;
+  background-color: #FFFFFF;
+  color: #0F294A;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border: 1px solid #CBD5E1;
+  border-radius: 5px;
+}
+
+.panel-p14 button {
+  cursor: pointer;
+  background-color: #EFF6FF;
+  color: #0F294A;
+  border: 1px solid #93C5FD;
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.panel-p14 button:hover {
+  background-color: #DBEAFE;
+}
+
+.panel-p14 button.aktif-mode {
+  background-color: #2563EB;
+  color: #FFFFFF;
+  border-color: #60A5FA;
+}
+
+#info-relasi-lokasi {
+  color: #BAE6FD;
+  font-weight: 500;
+}
