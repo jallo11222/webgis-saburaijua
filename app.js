@@ -1,5 +1,5 @@
-/* Web GIS Kabupaten Sabu Raijua - Modul Praktikum 12 (GIS D231505)
- Pustaka: Leaflet 1.9.4. Data: GeoJSON (EPSG:4326) hasil ekspor QGIS. */
+/* Web GIS Kabupaten Sabu Raijua - Modul Praktikum 12, 13 & 14 (GIS D231505)
+ Pustaka: Leaflet 1.9.4. Data: GeoJSON (EPSG:4326) hasil ekspor QGIS + Layanan Eksternal. */
 "use strict";
 
 // ---------- Peta dasar ----------
@@ -38,6 +38,13 @@ const KONFIG = {
   sumberData: "Batas wilayah: Shapefile NTT (GIS D231505), diolah di QGIS dan PostGIS",
 };
 
+const API_P13 = {
+  nominatimSearch: "https://nominatim.openstreetmap.org/search",
+  nominatimReverse: "https://nominatim.openstreetmap.org/reverse",
+  cuacaOpenMeteo: "https://api.open-meteo.com/v1/forecast",
+  osrmRoute: "https://router.project-osrm.org/route/v1/driving",
+};
+
 // Layer GeoJSON diisi setelah data selesai dimuat.
 let kelurahanLayer = null;
 let kecamatanLayer = null;
@@ -48,6 +55,21 @@ let wisataSejarahLayer = null;
 let wisataBudayaLayer = null;
 let wisataReligiLayer = null;
 let fiturWilayahAktif = null;
+
+// State Pertemuan 13
+let markerLokasiPengguna = null;
+let lingkaranAkurasi = null;
+let markerHasilGeocode = null;
+let dataKecamatanGlobal = null;
+let koordinatGPSKini = null; // { lat, lng, label }
+
+// State Pertemuan 14
+let modeKlikLokasi1 = false;
+let markerLokasi1 = null;
+let markerLokasi2 = null;
+let garisRelasiLokasi = null;
+let titikKlikLokasi1 = null; // { nama, jenis, kecamatan, lat, lng }
+let katalogLokasiP14 = [];
 
 // ---------- Memuat dan memeriksa data ----------
 async function ambilGeoJSON(url) {
@@ -104,7 +126,7 @@ function tampilkanGalat(err) {
   }
   kotak.textContent = teks;
   kotak.hidden = false;
-  const ringkasan = document.getElementById("ringkasan"); // ada mulai Bagian 9
+  const ringkasan = document.getElementById("ringkasan");
   if (ringkasan) ringkasan.textContent = "Data belum dapat ditampilkan.";
 }
 
@@ -261,8 +283,6 @@ function ambilNamaWisata(atribut, fallbackLabel) {
 }
 
 // ---------- Kelas luas (sama dengan Modul 10, Bagian 6.6) ----------
-// Satu daftar dipakai untuk pewarnaan DAN legenda, sehingga keduanya selalu sama.
-// Batas atas termasuk kelasnya: luas tepat 100 ha masuk kelas Kecil.
 const KELAS = [
   { nama: "Kecil", rentang: "< 100 ha", maks: 100, warna: "#FFFFB2" },
   { nama: "Sedang", rentang: "100 - 300 ha", maks: 300, warna: "#FECC5C" },
@@ -275,7 +295,6 @@ const KELAS_KOSONG = {
   warna: "#CCCCCC",
 };
 
-// Kecamatan yang sedang dipilih ('' berarti semua).
 let kecamatanAktif = "";
 
 function ambilLuas(atribut) {
@@ -283,7 +302,7 @@ function ambilLuas(atribut) {
   if (mentah === null || mentah === undefined || mentah === "") return NaN;
   if (typeof mentah === "number") return mentah;
   const dibersihkan = String(mentah).trim().replace(",", ".");
-  return parseFloat(dibersihkan); // NaN bila kosong atau bukan angka
+  return parseFloat(dibersihkan);
 }
 
 function kelasLuas(luas) {
@@ -338,7 +357,6 @@ function majukanLayerWisata() {
 // ---------- Interaksi: tooltip, popup, dan sorotan ----------
 const fmt = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
-// Isi berkas dimasukkan ke HTML, jadi karakter khusus diamankan lebih dulu.
 function esc(teks) {
   const ganti = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return String(teks ?? "").replace(/[&<>"']/g, (c) => ganti[c]);
@@ -580,6 +598,19 @@ function perbaruiRingkasan() {
   document.getElementById("ringkasan").textContent =
     `${judul}: ${jumlah} wilayah (${jumlahKel} kelurahan, ${jumlahDesa} desa), ` +
     `total luas ${fmt.format(total)} ha, ${rincianWisata}. Per kelas: ${perKelas}.`;
+
+  perbaruiInfoDistribusi({
+    judul,
+    jumlahKel,
+    jumlahDesa,
+    totalLuas: total,
+    jumlahPantai,
+    jumlahAlam,
+    jumlahSejarah,
+    jumlahBudaya,
+    jumlahReligi,
+    totalWisata,
+  });
 }
 
 function pilihKecamatan(nama) {
@@ -891,6 +922,711 @@ function siapkanPencarianTempat() {
   });
 }
 
+// ---------- Pertemuan 13: Geolocation, Geocoding (Nominatim), & REST API ----------
+function perbaruiStatusEksternal(teks) {
+  const el = document.getElementById("status-eksternal");
+  if (el) el.textContent = teks;
+}
+
+function cariNamaWilayahPoligon(lng, lat) {
+  let kelDesa = "-";
+  const cekLayer = (layerGroup, kolomNama, label) => {
+    if (!layerGroup || kelDesa !== "-") return;
+    layerGroup.eachLayer((lyr) => {
+      if (kelDesa !== "-") return;
+      const geom = lyr.feature?.geometry;
+      if (titikDiDalamGeometri(lng, lat, geom)) {
+        const nama = ambilNamaWilayah(lyr.feature?.properties || {}, kolomNama, label);
+        kelDesa = `${label} ${nama}`;
+      }
+    });
+  };
+
+  cekLayer(kelurahanLayer, KONFIG.kolomKelurahan, "Kelurahan");
+  cekLayer(desaLayer, KONFIG.kolomDesa, "Desa");
+
+  const kec = dataKecamatanGlobal
+    ? cariKecamatanDariTitik(lng, lat, dataKecamatanGlobal)
+    : "";
+
+  return {
+    kecamatan: kec || "Di luar poligon kecamatan tersimpan",
+    kelDesa,
+  };
+}
+
+async function ambilCuacaTerkini(lat, lng) {
+  const url =
+    `${API_P13.cuacaOpenMeteo}?latitude=${encodeURIComponent(lat)}` +
+    `&longitude=${encodeURIComponent(lng)}` +
+    `&current=temperature_2m,relative_humidity_2m,wind_speed_10m` +
+    `&timezone=auto`;
+
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`REST API cuaca gagal (HTTP ${res.status})`);
+  }
+  const json = await res.json();
+  const curr = json.current || {};
+  return {
+    suhu: curr.temperature_2m,
+    kelembapan: curr.relative_humidity_2m,
+    angin: curr.wind_speed_10m,
+  };
+}
+
+async function reverseGeocodeNominatim(lat, lng) {
+  const url =
+    `${API_P13.nominatimReverse}?format=jsonv2` +
+    `&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`;
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Reverse geocoding gagal (HTTP ${res.status})`);
+  }
+  const data = await res.json();
+  return data.display_name || "Alamat tidak ditemukan dari layanan geocoding";
+}
+
+async function forwardGeocodeNominatim(kueri) {
+  const url =
+    `${API_P13.nominatimSearch}?format=jsonv2&limit=5&countrycodes=id` +
+    `&q=${encodeURIComponent(kueri)}`;
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Pencarian geocoding gagal (HTTP ${res.status})`);
+  }
+  return await res.json();
+}
+
+function bersihkanLokasiPengguna() {
+  if (markerLokasiPengguna) {
+    map.removeLayer(markerLokasiPengguna);
+    markerLokasiPengguna = null;
+  }
+  if (lingkaranAkurasi) {
+    map.removeLayer(lingkaranAkurasi);
+    lingkaranAkurasi = null;
+  }
+  if (markerHasilGeocode) {
+    map.removeLayer(markerHasilGeocode);
+    markerHasilGeocode = null;
+  }
+  koordinatGPSKini = null;
+  perbaruiStatusEksternal("Marker lokasi dan hasil geocoding dibersihkan.");
+}
+
+async function tampilkanPosisiPengguna(pos) {
+  const lat = pos.coords.latitude;
+  const lng = pos.coords.longitude;
+  const akurasi = pos.coords.accuracy || 0;
+
+  koordinatGPSKini = {
+    lat,
+    lng,
+    label: `Lokasi Saya (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
+  };
+
+  if (markerLokasiPengguna) map.removeLayer(markerLokasiPengguna);
+  if (lingkaranAkurasi) map.removeLayer(lingkaranAkurasi);
+
+  markerLokasiPengguna = L.circleMarker([lat, lng], {
+    radius: 8,
+    fillColor: "#2563EB",
+    color: "#FFFFFF",
+    weight: 2,
+    opacity: 1,
+    fillOpacity: 0.95,
+  }).addTo(map);
+
+  lingkaranAkurasi = L.circle([lat, lng], {
+    radius: akurasi,
+    color: "#2563EB",
+    fillColor: "#3B82F6",
+    fillOpacity: 0.14,
+    weight: 1,
+  }).addTo(map);
+
+  map.setView([lat, lng], Math.max(map.getZoom(), 14), { animate: true });
+
+  const wilayah = cariNamaWilayahPoligon(lng, lat);
+  const ringkasLokasi =
+    `Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(akurasi)} m) | ` +
+    `${wilayah.kelDesa}, Kec. ${wilayah.kecamatan}`;
+
+  markerLokasiPengguna
+    .bindPopup(
+      `<strong>Lokasi Saya</strong><br>` +
+        `${esc(wilayah.kelDesa)}<br>` +
+        `Kecamatan: ${esc(wilayah.kecamatan)}<br>` +
+        `Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)}<br>` +
+        `Akurasi: &plusmn;${Math.round(akurasi)} m`
+    )
+    .openPopup();
+
+  perbaruiStatusEksternal(`Memuat reverse geocoding & cuaca... (${ringkasLokasi})`);
+
+  const [alamat, cuaca] = await Promise.all([
+    reverseGeocodeNominatim(lat, lng).catch(() => "Alamat tidak tersedia"),
+    ambilCuacaTerkini(lat, lng).catch(() => null),
+  ]);
+
+  const teksCuaca = cuaca
+    ? `Suhu ${cuaca.suhu}°C, lembap ${cuaca.kelembapan}%, angin ${cuaca.angin} km/j`
+    : "Data cuaca tidak tersedia";
+
+  markerLokasiPengguna.setPopupContent(
+    `<strong>Lokasi Saya</strong><br>` +
+      `${esc(wilayah.kelDesa)}<br>` +
+      `Kecamatan: ${esc(wilayah.kecamatan)}<br>` +
+      `Alamat: ${esc(alamat)}<br>` +
+      `Cuaca: ${esc(teksCuaca)}<br>` +
+      `Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)} (&plusmn;${Math.round(akurasi)} m)`
+  );
+
+  perbaruiStatusEksternal(`${ringkasLokasi} | Alamat: ${alamat} | Cuaca: ${teksCuaca}`);
+}
+
+function tanganiErrorGeolocation(err) {
+  const pesanMap = {
+    1: "Izin lokasi ditolak oleh browser/pengguna.",
+    2: "Informasi lokasi tidak tersedia / sinyal GPS lemah.",
+    3: "Permintaan lokasi melebihi batas waktu (timeout).",
+  };
+  const detail = pesanMap[err.code] || err.message || "Gagal mengambil lokasi.";
+  perbaruiStatusEksternal(`Geolocation gagal: ${detail}`);
+}
+
+function mintaLokasiPengguna() {
+  if (!("geolocation" in navigator)) {
+    perbaruiStatusEksternal("Browser ini tidak mendukung Geolocation.");
+    return;
+  }
+  if (
+    !window.isSecureContext &&
+    location.hostname !== "localhost" &&
+    location.hostname !== "127.0.0.1"
+  ) {
+    perbaruiStatusEksternal(
+      "Geolocation umumnya memerlukan koneksi HTTPS atau localhost."
+    );
+  }
+  perbaruiStatusEksternal("Mengambil lokasi perangkat...");
+  navigator.geolocation.getCurrentPosition(
+    tampilkanPosisiPengguna,
+    tanganiErrorGeolocation,
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
+}
+
+function buatKontrolPertemuan13() {
+  const kontrol = L.control({ position: "topleft" });
+
+  kontrol.onAdd = function () {
+    const wadah = L.DomUtil.create("div", "kontrol-pertemuan13");
+    L.DomEvent.disableClickPropagation(wadah);
+    L.DomEvent.disableScrollPropagation(wadah);
+
+    wadah.innerHTML =
+      `<div class="judul-p13">Geolocation &amp; Geocoding</div>` +
+      `<div class="baris-aksi-geo">` +
+      `<button type="button" id="btn-lokasi-saya" class="btn-geo">Lokasi Saya</button>` +
+      `<button type="button" id="btn-hapus-lokasi" class="btn-geo-sekunder">Bersihkan</button>` +
+      `</div>` +
+      `<form id="form-geocode" class="form-geocode">` +
+      `<input type="text" id="input-geocode" placeholder="Cari alamat / lokasi..." autocomplete="off">` +
+      `<button type="submit">Cari</button>` +
+      `</form>` +
+      `<ul id="hasil-geocode" class="hasil-geocode" hidden></ul>`;
+
+    const btnLokasi = wadah.querySelector("#btn-lokasi-saya");
+    const btnHapus = wadah.querySelector("#btn-hapus-lokasi");
+    const formGeo = wadah.querySelector("#form-geocode");
+    const inputGeo = wadah.querySelector("#input-geocode");
+    const listGeo = wadah.querySelector("#hasil-geocode");
+
+    btnLokasi.addEventListener("click", mintaLokasiPengguna);
+    btnHapus.addEventListener("click", bersihkanLokasiPengguna);
+
+    formGeo.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const kueri = inputGeo.value.trim();
+      if (!kueri) return;
+
+      listGeo.hidden = false;
+      listGeo.innerHTML = `<li>Mencari "${esc(kueri)}"...</li>`;
+      perbaruiStatusEksternal(`Mencari "${kueri}" via Nominatim...`);
+
+      try {
+        const hasil = await forwardGeocodeNominatim(kueri);
+        listGeo.innerHTML = "";
+        if (!Array.isArray(hasil) || hasil.length === 0) {
+          listGeo.innerHTML = `<li>Tidak ada hasil ditemukan.</li>`;
+          perbaruiStatusEksternal(`Hasil geocoding untuk "${kueri}" tidak ditemukan.`);
+          return;
+        }
+
+        hasil.forEach((item) => {
+          const lat = parseFloat(item.lat);
+          const lon = parseFloat(item.lon);
+          const li = document.createElement("li");
+          li.textContent = item.display_name;
+          li.addEventListener("click", async () => {
+            if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+            if (markerHasilGeocode) map.removeLayer(markerHasilGeocode);
+
+            markerHasilGeocode = L.marker([lat, lon])
+              .addTo(map)
+              .bindPopup(
+                `<strong>Hasil Geocoding</strong><br>${esc(item.display_name)}<br>` +
+                  `Koordinat: ${lat.toFixed(6)}, ${lon.toFixed(6)}`
+              )
+              .openPopup();
+
+            map.setView([lat, lon], 14, { animate: true });
+            const wilayah = cariNamaWilayahPoligon(lon, lat);
+            listGeo.hidden = true;
+
+            try {
+              const cuaca = await ambilCuacaTerkini(lat, lon);
+              perbaruiStatusEksternal(
+                `Geocoding: ${item.display_name} (${wilayah.kelDesa}, Kec. ${wilayah.kecamatan}) | ` +
+                  `Cuaca: ${cuaca.suhu}°C, lembap ${cuaca.kelembapan}%, angin ${cuaca.angin} km/j`
+              );
+            } catch {
+              perbaruiStatusEksternal(
+                `Geocoding: ${item.display_name} (${wilayah.kelDesa}, Kec. ${wilayah.kecamatan})`
+              );
+            }
+          });
+          listGeo.appendChild(li);
+        });
+      } catch (err) {
+        listGeo.innerHTML = `<li>${esc(err.message)}</li>`;
+        perbaruiStatusEksternal(err.message);
+      }
+    });
+
+    return wadah;
+  };
+
+  kontrol.addTo(map);
+}
+
+// ---------- Pertemuan 14: Distribusi Data GIS & Relasi Lokasi 1 -> Lokasi 2 ----------
+function perbaruiInfoDistribusi(stats) {
+  const el = document.getElementById("info-distribusi");
+  if (!el) return;
+  el.textContent =
+    `Distribusi [${stats.judul}]: ${stats.jumlahKel} kelurahan, ${stats.jumlahDesa} desa ` +
+    `(${fmt.format(stats.totalLuas)} ha) | ${stats.totalWisata} wisata ` +
+    `(Pantai ${stats.jumlahPantai}, Alam ${stats.jumlahAlam}, Sejarah ${stats.jumlahSejarah}, ` +
+    `Budaya ${stats.jumlahBudaya}, Religi ${stats.jumlahReligi})`;
+}
+
+function picuUnduhBerkas(konten, namaFile, tipeMime) {
+  const blob = new Blob([konten], { type: tipeMime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = namaFile;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function unduhRekapCSV() {
+  const baris = [
+    ["Kategori_Layer", "Nama", "Kecamatan", "Jenis", "Luas_Ha", "Lintang", "Bujur"],
+  ];
+
+  katalogLokasiP14.forEach((item) => {
+    if (kecamatanAktif && item.jenis !== "Kecamatan") {
+      if (!cocokKecamatan(item.kecamatan, kecamatanAktif)) return;
+    }
+    baris.push([
+      item.jenis,
+      item.nama,
+      item.kecamatan,
+      item.tipe,
+      Number.isNaN(item.luas) ? "" : item.luas,
+      item.lat.toFixed(6),
+      item.lng.toFixed(6),
+    ]);
+  });
+
+  const csv = baris
+    .map((kol) =>
+      kol
+        .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
+        .join(",")
+    )
+    .join("\n");
+
+  const labelFilter = kecamatanAktif
+    ? kecamatanAktif.toLowerCase().replace(/[^a-z0-9]+/g, "_")
+    : "semua_kecamatan";
+  picuUnduhBerkas(csv, `distribusi_gis_${labelFilter}.csv`, "text/csv;charset=utf-8;");
+}
+
+function unduhGeoJSONTersaring() {
+  const features = [];
+
+  katalogLokasiP14.forEach((item) => {
+    if (!item.feature) return;
+    if (kecamatanAktif && item.jenis !== "Kecamatan") {
+      if (!cocokKecamatan(item.kecamatan, kecamatanAktif)) return;
+    }
+    features.push({
+      type: "Feature",
+      properties: {
+        ...(item.feature.properties || {}),
+        _kategori_webgis: item.jenis,
+        _kecamatan_efektif: item.kecamatan,
+      },
+      geometry: item.feature.geometry,
+    });
+  });
+
+  const fc = {
+    type: "FeatureCollection",
+    name: "Distribusi_WebGIS_Sabu_Raijua",
+    features,
+  };
+
+  const labelFilter = kecamatanAktif
+    ? kecamatanAktif.toLowerCase().replace(/[^a-z0-9]+/g, "_")
+    : "semua_kecamatan";
+  picuUnduhBerkas(
+    JSON.stringify(fc, null, 2),
+    `distribusi_gis_${labelFilter}.geojson`,
+    "application/geo+json;charset=utf-8;"
+  );
+}
+
+function ambilPusatLayer(layer) {
+  if (!layer) return null;
+  if (typeof layer.getLatLng === "function") {
+    const ll = layer.getLatLng();
+    return { lat: ll.lat, lng: ll.lng };
+  }
+  if (typeof layer.getBounds === "function" && layer.getBounds().isValid()) {
+    const c = layer.getBounds().getCenter();
+    return { lat: c.lat, lng: c.lng };
+  }
+  return null;
+}
+
+function bangunKatalogLokasiP14() {
+  katalogLokasiP14 = [];
+
+  const tambahWilayah = (layerGroup, jenis, kolomNama, kolomKec) => {
+    if (!layerGroup) return;
+    layerGroup.eachLayer((lyr) => {
+      const prop = lyr.feature?.properties || {};
+      const nama = ambilNamaWilayah(prop, kolomNama, "");
+      const pusat = ambilPusatLayer(lyr);
+      if (!nama || !pusat) return;
+      katalogLokasiP14.push({
+        id: `${jenis}::${nama}::${pusat.lat.toFixed(5)},${pusat.lng.toFixed(5)}`,
+        nama,
+        jenis,
+        kecamatan: ambilKecamatanWilayah(prop, kolomKec) || "Kabupaten Sabu Raijua",
+        luas: ambilLuas(prop),
+        lat: pusat.lat,
+        lng: pusat.lng,
+        tipe: jenis,
+        feature: lyr.feature,
+      });
+    });
+  };
+
+  const tambahWisata = (layerGroup, jenis) => {
+    if (!layerGroup) return;
+    layerGroup.eachLayer((lyr) => {
+      const prop = lyr.feature?.properties || {};
+      const nama = ambilNamaWisata(prop, "");
+      const pusat = ambilPusatLayer(lyr);
+      if (!nama || !pusat) return;
+      katalogLokasiP14.push({
+        id: `${jenis}::${nama}::${pusat.lat.toFixed(5)},${pusat.lng.toFixed(5)}`,
+        nama,
+        jenis,
+        kecamatan: prop._kecamatanEfektif || "Kabupaten Sabu Raijua",
+        luas: NaN,
+        lat: pusat.lat,
+        lng: pusat.lng,
+        tipe: jenis,
+        feature: lyr.feature,
+      });
+    });
+  };
+
+  if (kecamatanLayer) {
+    kecamatanLayer.eachLayer((lyr) => {
+      const prop = lyr.feature?.properties || {};
+      const nama = String(prop[KONFIG.kolomKecamatan] ?? "").trim();
+      const pusat = ambilPusatLayer(lyr);
+      if (!nama || !pusat) return;
+      katalogLokasiP14.push({
+        id: `Kecamatan::${nama}::${pusat.lat.toFixed(5)},${pusat.lng.toFixed(5)}`,
+        nama,
+        jenis: "Kecamatan",
+        kecamatan: "Kabupaten Sabu Raijua",
+        luas: NaN,
+        lat: pusat.lat,
+        lng: pusat.lng,
+        tipe: "Kecamatan",
+        feature: lyr.feature,
+      });
+    });
+  }
+
+  tambahWilayah(kelurahanLayer, "Kelurahan", KONFIG.kolomKelurahan, KONFIG.kolomKecamatanKelurahan);
+  tambahWilayah(desaLayer, "Desa", KONFIG.kolomDesa, KONFIG.kolomKecamatanDesa);
+  tambahWisata(wisataPantaiLayer, "Wisata Pantai");
+  tambahWisata(wisataAlamLayer, "Wisata Alam");
+  tambahWisata(wisataSejarahLayer, "Wisata Sejarah");
+  tambahWisata(wisataBudayaLayer, "Wisata Budaya");
+  tambahWisata(wisataReligiLayer, "Wisata Religi");
+
+  const selAsal = document.getElementById("lokasi-asal");
+  const selTujuan = document.getElementById("lokasi-tujuan");
+  if (!selAsal || !selTujuan) return;
+
+  selAsal.innerHTML = `<option value="">-- Pilih Lokasi 1 --</option>`;
+  selTujuan.innerHTML = `<option value="">-- Pilih Lokasi 2 --</option>`;
+
+  if (titikKlikLokasi1) {
+    const optKlik = document.createElement("option");
+    optKlik.value = "__KLIK_PETA__";
+    optKlik.textContent = `[Titik Peta] ${titikKlikLokasi1.nama}`;
+    selAsal.appendChild(optKlik);
+  }
+
+  katalogLokasiP14.forEach((item) => {
+    const label = `${item.nama} (${item.jenis} - ${item.kecamatan})`;
+    const o1 = document.createElement("option");
+    o1.value = item.id;
+    o1.textContent = label;
+    selAsal.appendChild(o1);
+
+    const o2 = document.createElement("option");
+    o2.value = item.id;
+    o2.textContent = label;
+    selTujuan.appendChild(o2);
+  });
+
+  if (titikKlikLokasi1) {
+    selAsal.value = "__KLIK_PETA__";
+  }
+}
+
+function jarakHaversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+async function ambilRuteOSRM(lat1, lng1, lat2, lng2) {
+  const url =
+    `${API_P13.osrmRoute}/${encodeURIComponent(lng1)},${encodeURIComponent(lat1)};` +
+    `${encodeURIComponent(lng2)},${encodeURIComponent(lat2)}` +
+    `?overview=full&geometries=geojson`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
+  const data = await res.json();
+  const route = data.routes && data.routes[0];
+  if (!route || !route.geometry || !Array.isArray(route.geometry.coordinates)) {
+    throw new Error("Rute tidak ditemukan");
+  }
+  const coordsLatLng = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+  return {
+    coordsLatLng,
+    jarakKm: route.distance / 1000,
+    durasiMenit: route.duration / 60,
+  };
+}
+
+function hapusGarisRelasi() {
+  if (garisRelasiLokasi) {
+    map.removeLayer(garisRelasiLokasi);
+    garisRelasiLokasi = null;
+  }
+  if (markerLokasi1) {
+    map.removeLayer(markerLokasi1);
+    markerLokasi1 = null;
+  }
+  if (markerLokasi2) {
+    map.removeLayer(markerLokasi2);
+    markerLokasi2 = null;
+  }
+  const info = document.getElementById("info-relasi-lokasi");
+  if (info) {
+    info.textContent = "Garis penghubung lokasi dibersihkan.";
+  }
+}
+
+async function hubungkanLokasi1KeLokasi2() {
+  const selAsal = document.getElementById("lokasi-asal");
+  const selTujuan = document.getElementById("lokasi-tujuan");
+  const info = document.getElementById("info-relasi-lokasi");
+  if (!selAsal || !selTujuan || !info) return;
+
+  const asal =
+    selAsal.value === "__KLIK_PETA__"
+      ? titikKlikLokasi1
+      : katalogLokasiP14.find((x) => x.id === selAsal.value);
+  const tujuan = katalogLokasiP14.find((x) => x.id === selTujuan.value);
+
+  if (!asal || !tujuan) {
+    info.textContent = "Pilih Lokasi 1 dan Lokasi 2 terlebih dahulu.";
+    return;
+  }
+
+  if (markerLokasi1) map.removeLayer(markerLokasi1);
+  if (markerLokasi2) map.removeLayer(markerLokasi2);
+  if (garisRelasiLokasi) map.removeLayer(garisRelasiLokasi);
+
+  markerLokasi1 = L.circleMarker([asal.lat, asal.lng], {
+    radius: 7,
+    fillColor: "#16A34A",
+    color: "#FFFFFF",
+    weight: 2,
+    fillOpacity: 0.95,
+  })
+    .addTo(map)
+    .bindPopup(`<strong>Lokasi 1 (Asal)</strong><br>${esc(asal.nama)}`);
+
+  markerLokasi2 = L.circleMarker([tujuan.lat, tujuan.lng], {
+    radius: 7,
+    fillColor: "#DC2626",
+    color: "#FFFFFF",
+    weight: 2,
+    fillOpacity: 0.95,
+  })
+    .addTo(map)
+    .bindPopup(`<strong>Lokasi 2 (Tujuan)</strong><br>${esc(tujuan.nama)}`);
+
+  const jarakLurus = jarakHaversineKm(asal.lat, asal.lng, tujuan.lat, tujuan.lng);
+
+  try {
+    const rute = await ambilRuteOSRM(asal.lat, asal.lng, tujuan.lat, tujuan.lng);
+    garisRelasiLokasi = L.polyline(rute.coordsLatLng, {
+      color: "#0284C7",
+      weight: 4,
+      opacity: 0.9,
+    }).addTo(map);
+
+    map.fitBounds(garisRelasiLokasi.getBounds(), { padding: [30, 30] });
+    info.textContent =
+      `Lokasi 1 (${asal.nama}) → Lokasi 2 (${tujuan.nama}): ` +
+      `jarak rute ${fmt.format(rute.jarakKm)} km (~${Math.round(rute.durasiMenit)} menit), ` +
+      `jarak lurus ${fmt.format(jarakLurus)} km.`;
+  } catch {
+    garisRelasiLokasi = L.polyline(
+      [
+        [asal.lat, asal.lng],
+        [tujuan.lat, tujuan.lng],
+      ],
+      {
+        color: "#0284C7",
+        weight: 3.5,
+        dashArray: "6, 6",
+        opacity: 0.9,
+      }
+    ).addTo(map);
+
+    map.fitBounds(garisRelasiLokasi.getBounds(), { padding: [30, 30] });
+    info.textContent =
+      `Lokasi 1 (${asal.nama}) → Lokasi 2 (${tujuan.nama}): ` +
+      `jarak garis lurus ${fmt.format(jarakLurus)} km (garis penghubung langsung).`;
+  }
+}
+
+function siapkanPertemuan14() {
+  bangunKatalogLokasiP14();
+
+  const btnCsv = document.getElementById("unduh-csv");
+  const btnGeojson = document.getElementById("unduh-geojson");
+  const btnGpsL1 = document.getElementById("set-lokasi1-gps");
+  const btnKlikPeta = document.getElementById("toggle-klik-peta");
+  const btnRute = document.getElementById("tampilkan-rute");
+  const btnHapusRute = document.getElementById("bersihkan-rute");
+  const infoRelasi = document.getElementById("info-relasi-lokasi");
+
+  if (btnCsv) btnCsv.addEventListener("click", unduhRekapCSV);
+  if (btnGeojson) btnGeojson.addEventListener("click", unduhGeoJSONTersaring);
+  if (btnRute) btnRute.addEventListener("click", hubungkanLokasi1KeLokasi2);
+  if (btnHapusRute) btnHapusRute.addEventListener("click", hapusGarisRelasi);
+
+  if (btnGpsL1) {
+    btnGpsL1.addEventListener("click", () => {
+      if (!koordinatGPSKini) {
+        if (infoRelasi) {
+          infoRelasi.textContent =
+            "Koordinat GPS belum aktif. Klik tombol 'Lokasi Saya' terlebih dahulu.";
+        }
+        return;
+      }
+      titikKlikLokasi1 = {
+        nama: koordinatGPSKini.label,
+        jenis: "GPS Pengguna",
+        kecamatan: "-",
+        lat: koordinatGPSKini.lat,
+        lng: koordinatGPSKini.lng,
+      };
+      bangunKatalogLokasiP14();
+      if (infoRelasi) {
+        infoRelasi.textContent = `Lokasi 1 diatur ke ${titikKlikLokasi1.nama}.`;
+      }
+    });
+  }
+
+  if (btnKlikPeta) {
+    btnKlikPeta.addEventListener("click", () => {
+      modeKlikLokasi1 = !modeKlikLokasi1;
+      btnKlikPeta.textContent = modeKlikLokasi1 ? "Klik Peta: On" : "Klik Peta: Off";
+      btnKlikPeta.classList.toggle("aktif-mode", modeKlikLokasi1);
+      if (infoRelasi) {
+        infoRelasi.textContent = modeKlikLokasi1
+          ? "Mode Klik Peta aktif: klik di peta untuk menentukan Lokasi 1."
+          : "Mode Klik Peta dimatikan.";
+      }
+    });
+  }
+
+  map.on("click", (e) => {
+    if (!modeKlikLokasi1) return;
+    const { lat, lng } = e.latlng;
+    const wil = cariNamaWilayahPoligon(lng, lat);
+    titikKlikLokasi1 = {
+      nama: `Titik (${lat.toFixed(5)}, ${lng.toFixed(5)}) - ${wil.kecamatan}`,
+      jenis: "Titik Peta",
+      kecamatan: wil.kecamatan,
+      lat,
+      lng,
+    };
+    bangunKatalogLokasiP14();
+    if (infoRelasi) {
+      infoRelasi.textContent = `Lokasi 1 terpilih: ${titikKlikLokasi1.nama}.`;
+    }
+  });
+}
+
 async function mulai() {
   try {
     const [
@@ -912,6 +1648,8 @@ async function mulai() {
       ambilGeoJSON(KONFIG.fileWisataBudaya),
       ambilGeoJSON(KONFIG.fileWisataReligi),
     ]);
+
+    dataKecamatanGlobal = dataKec;
 
     periksaData(dataKec, "Kecamatan", [KONFIG.kolomKecamatan]);
     periksaData(dataKel, "Kelurahan", [
@@ -968,7 +1706,7 @@ async function mulai() {
     kecamatanLayer = L.geoJSON(dataKec, {
       style: GAYA_KECAMATAN,
       onEachFeature: padaSetiapKecamatan,
-      interactive: false, // batas kecamatan tidak menangkap klik
+      interactive: false,
     });
 
     wisataPantaiLayer = buatLayerWisata(dataPantai, "Wisata Pantai", "#0284C7");
@@ -1003,6 +1741,8 @@ async function mulai() {
     isiPilihanKecamatan();
     perbaruiRingkasan();
     siapkanPencarianTempat();
+    buatKontrolPertemuan13();
+    siapkanPertemuan14();
 
     console.log(
       `Kelurahan: ${dataKelBersih.features.length}, ` +
