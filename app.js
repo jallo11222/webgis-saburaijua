@@ -432,6 +432,42 @@ map.on("mouseout", () => {
   }
 });
 
+// Helper terpusat agar klik di dalam poligon, di atas titik wisata, maupun di luar poligon tetap mengisi Lokasi 1
+function tetapkanLokasi1DariPeta(lat, lng) {
+  map.closePopup();
+
+  const wil = cariNamaWilayahPoligon(lng, lat);
+  const labelWilayah =
+    wil.kelDesa !== "-" ? `${wil.kelDesa}, Kec. ${wil.kecamatan}` : wil.kecamatan;
+
+  titikKlikLokasi1 = {
+    nama: `Titik (${lat.toFixed(5)}, ${lng.toFixed(5)}) - ${labelWilayah}`,
+    jenis: "Titik Peta",
+    kecamatan: wil.kecamatan,
+    lat,
+    lng,
+  };
+
+  if (markerLokasi1) map.removeLayer(markerLokasi1);
+  markerLokasi1 = L.circleMarker([lat, lng], {
+    radius: 7,
+    fillColor: "#16A34A",
+    color: "#FFFFFF",
+    weight: 2,
+    fillOpacity: 0.95,
+  })
+    .addTo(map)
+    .bindPopup(`<strong>Lokasi 1 (Asal)</strong><br>${esc(titikKlikLokasi1.nama)}`)
+    .openPopup();
+
+  bangunKatalogLokasiP14();
+
+  const infoRelasi = document.getElementById("info-relasi-lokasi");
+  if (infoRelasi) {
+    infoRelasi.textContent = `Lokasi 1 terpilih: ${titikKlikLokasi1.nama}.`;
+  }
+}
+
 function padaSetiapKelurahan(feature, layer) {
   const a = feature.properties || {};
   const label = ambilNamaWilayah(a, KONFIG.kolomKelurahan, "Kelurahan");
@@ -439,7 +475,16 @@ function padaSetiapKelurahan(feature, layer) {
   layer.bindPopup(
     isiPopup(a, KONFIG.kolomKelurahan, KONFIG.kolomKecamatanKelurahan, "Kelurahan")
   );
-  layer.on({ mouseover: saatMouseMasuk, mouseout: saatMouseKeluar });
+  layer.on({
+    mouseover: saatMouseMasuk,
+    mouseout: saatMouseKeluar,
+    click: (e) => {
+      if (!modeKlikLokasi1) return;
+      L.DomEvent.stopPropagation(e);
+      if (typeof layer.closePopup === "function") layer.closePopup();
+      tetapkanLokasi1DariPeta(e.latlng.lat, e.latlng.lng);
+    },
+  });
 }
 
 function padaSetiapDesa(feature, layer) {
@@ -449,7 +494,16 @@ function padaSetiapDesa(feature, layer) {
   layer.bindPopup(
     isiPopup(a, KONFIG.kolomDesa, KONFIG.kolomKecamatanDesa, "Desa")
   );
-  layer.on({ mouseover: saatMouseMasuk, mouseout: saatMouseKeluar });
+  layer.on({
+    mouseover: saatMouseMasuk,
+    mouseout: saatMouseKeluar,
+    click: (e) => {
+      if (!modeKlikLokasi1) return;
+      L.DomEvent.stopPropagation(e);
+      if (typeof layer.closePopup === "function") layer.closePopup();
+      tetapkanLokasi1DariPeta(e.latlng.lat, e.latlng.lng);
+    },
+  });
 }
 
 function buatHandlerWisata(labelKategori, gayaTitik) {
@@ -474,6 +528,12 @@ function buatHandlerWisata(labelKategori, gayaTitik) {
         if (e.target.setStyle) {
           e.target.setStyle(gayaTitik);
         }
+      },
+      click: (e) => {
+        if (!modeKlikLokasi1) return;
+        L.DomEvent.stopPropagation(e);
+        if (typeof layer.closePopup === "function") layer.closePopup();
+        tetapkanLokasi1DariPeta(e.latlng.lat, e.latlng.lng);
       },
     });
   };
@@ -1322,6 +1382,11 @@ function ambilPusatLayer(layer) {
 }
 
 function bangunKatalogLokasiP14() {
+  const selAsal = document.getElementById("lokasi-asal");
+  const selTujuan = document.getElementById("lokasi-tujuan");
+  const pilihanAsalSebelumnya = selAsal ? selAsal.value : "";
+  const pilihanTujuanSebelumnya = selTujuan ? selTujuan.value : "";
+
   katalogLokasiP14 = [];
 
   const tambahWilayah = (layerGroup, jenis, kolomNama, kolomKec) => {
@@ -1394,8 +1459,6 @@ function bangunKatalogLokasiP14() {
   tambahWisata(wisataBudayaLayer, "Wisata Budaya");
   tambahWisata(wisataReligiLayer, "Wisata Religi");
 
-  const selAsal = document.getElementById("lokasi-asal");
-  const selTujuan = document.getElementById("lokasi-tujuan");
   if (!selAsal || !selTujuan) return;
 
   selAsal.innerHTML = `<option value="">-- Pilih Lokasi 1 --</option>`;
@@ -1423,6 +1486,11 @@ function bangunKatalogLokasiP14() {
 
   if (titikKlikLokasi1) {
     selAsal.value = "__KLIK_PETA__";
+  } else if (pilihanAsalSebelumnya) {
+    selAsal.value = pilihanAsalSebelumnya;
+  }
+  if (pilihanTujuanSebelumnya) {
+    selTujuan.value = pilihanTujuanSebelumnya;
   }
 }
 
@@ -1603,27 +1671,29 @@ function siapkanPertemuan14() {
       btnKlikPeta.classList.toggle("aktif-mode", modeKlikLokasi1);
       if (infoRelasi) {
         infoRelasi.textContent = modeKlikLokasi1
-          ? "Mode Klik Peta aktif: klik di peta untuk menentukan Lokasi 1."
+          ? "Mode Klik Peta aktif: klik di dalam atau luar poligon untuk menentukan Lokasi 1."
           : "Mode Klik Peta dimatikan.";
       }
     });
   }
 
+  const paneOverlay = map.getPane("overlayPane");
+  if (paneOverlay) {
+    paneOverlay.addEventListener(
+      "click",
+      (ev) => {
+        if (!modeKlikLokasi1) return;
+        ev.stopPropagation();
+        const latlng = map.mouseEventToLatLng(ev);
+        tetapkanLokasi1DariPeta(latlng.lat, latlng.lng);
+      },
+      true
+    );
+  }
+
   map.on("click", (e) => {
     if (!modeKlikLokasi1) return;
-    const { lat, lng } = e.latlng;
-    const wil = cariNamaWilayahPoligon(lng, lat);
-    titikKlikLokasi1 = {
-      nama: `Titik (${lat.toFixed(5)}, ${lng.toFixed(5)}) - ${wil.kecamatan}`,
-      jenis: "Titik Peta",
-      kecamatan: wil.kecamatan,
-      lat,
-      lng,
-    };
-    bangunKatalogLokasiP14();
-    if (infoRelasi) {
-      infoRelasi.textContent = `Lokasi 1 terpilih: ${titikKlikLokasi1.nama}.`;
-    }
+    tetapkanLokasi1DariPeta(e.latlng.lat, e.latlng.lng);
   });
 }
 
